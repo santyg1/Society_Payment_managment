@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">DuesLedger</string>
+    <string name="auth_title">DuesLedger</string>
+    <string name="auth_subtitle">Private monthly dues collection, real-time verification, and treasury reporting for registered members.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="access_restricted_title">Registered Members Only</string>
+    <string name="access_paused_title">Membership Paused</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_members">Members</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_account">Account</string>
+    <string name="add_member">Add Member</string>
+    <string name="save_configuration">Save Configuration</string>
+    <string name="submit_payment">Submit Payment</string>
+    <string name="share_report">Share Report</string>
+    <string name="copy_email">Copy Email</string>
+</resources>

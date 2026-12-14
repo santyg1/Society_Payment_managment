@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator record granting admin privileges for managing payment configuration, members, and financial reports.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase email address of the administrator."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the administrator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin record was created (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Single-document organization billing configuration and receiving account details managed by the administrator.",
+      "type": "object",
+      "properties": {
+        "organizationName": {
+          "type": "string",
+          "description": "Name of the organization, group, or billing entity."
+        },
+        "accountHolderName": {
+          "type": "string",
+          "description": "Name on the receiving bank or payment account."
+        },
+        "bankName": {
+          "type": "string",
+          "description": "Receiving bank or financial institution name."
+        },
+        "accountNumber": {
+          "type": "string",
+          "description": "Receiving bank account number or IBAN."
+        },
+        "routingCode": {
+          "type": "string",
+          "description": "Bank routing number, IFSC, sort code, or SWIFT code."
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Optional UPI VPA or digital payment handle."
+        },
+        "paymentInstructions": {
+          "type": "string",
+          "description": "Optional transfer memo or billing instructions for registered members."
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["USD", "INR", "EUR", "GBP", "CAD", "AUD"],
+          "description": "ISO-4217 currency code for monthly dues."
+        },
+        "defaultMonthlyAmountCents": {
+          "type": "integer",
+          "description": "Default monthly payment amount in minor currency units (cents/paise)."
+        },
+        "dueDayOfMonth": {
+          "type": "integer",
+          "description": "Day of each month (1 to 28) when monthly payment is due."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who last updated the configuration."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when configuration was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when configuration was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "organizationName",
+        "accountHolderName",
+        "bankName",
+        "accountNumber",
+        "currencyCode",
+        "defaultMonthlyAmountCents",
+        "dueDayOfMonth",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Registered user eligible to view billing details and submit monthly payments. Document ID is deterministic lowercase email key.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the registered member."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase Google email address of the registered member."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact phone number."
+        },
+        "planLabel": {
+          "type": "string",
+          "description": "Optional membership tier, unit number, or group label."
+        },
+        "monthlyAmountCents": {
+          "type": "integer",
+          "description": "Member-specific monthly due amount in minor currency units (cents/paise)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "PAUSED"],
+          "description": "Membership status controlling access and billing inclusion."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional admin notes for the member."
+        },
+        "linkedUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID linked once the registered member signs in."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who created the member."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member was registered (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member record was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "fullName",
+        "email",
+        "monthlyAmountCents",
+        "status",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Monthly payment ledger entry for a single registered member and billing month (YYYY-MM).",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "description": "Document ID of the member in /members/{memberId}."
+        },
+        "memberName": {
+          "type": "string",
+          "description": "Denormalized member full name for fast ledger and report rendering."
+        },
+        "memberEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase member email used for rule-enforced member isolation."
+        },
+        "billingMonth": {
+          "type": "string",
+          "description": "Billing cycle identifier in YYYY-MM format."
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Payment amount in minor currency units (cents/paise)."
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": ["USD", "INR", "EUR", "GBP", "CAD", "AUD"],
+          "description": "ISO-4217 currency code."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PAID", "PENDING_VERIFICATION", "UNPAID"],
+          "description": "Payment lifecycle status."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["BANK_TRANSFER", "UPI", "CASH", "CARD", "OTHER"],
+          "description": "Method used to settle the monthly payment."
+        },
+        "transactionRef": {
+          "type": "string",
+          "description": "Optional bank transfer reference, UTR, or receipt number."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note from the member or administrator."
+        },
+        "submittedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user or admin who submitted the payment record."
+        },
+        "verifiedByUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the administrator who verified the payment."
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when payment was confirmed (FieldValue.serverTimestamp())."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when payment record was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when payment record was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "memberId",
+        "memberName",
+        "memberEmail",
+        "billingMonth",
+        "amountCents",
+        "currencyCode",
+        "status",
+        "paymentMethod",
+        "submittedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry storing authorized admin UIDs."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/PaymentConfig" },
+      "description": "Singleton organization payment account configuration stored at /app_config/main."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Registered members collection keyed by normalized email key."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Monthly payment records keyed by {memberId}_{YYYY_MM}."
+    }
+  }
+}

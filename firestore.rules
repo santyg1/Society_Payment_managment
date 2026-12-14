@@ -1,0 +1,324 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0 &&
+             request.auth.token.email_verified == true;
+    }
+
+    function normalizedEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped primary admin (email must be verified to block email spoofing)
+    function isBootstrappedAdmin() {
+      return hasVerifiedEmail() &&
+             normalizedEmail() == 'santosh.shrivastava@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isActiveRegisteredMember() {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/members/$(emailKey(request.auth.token.email))) &&
+             get(/databases/$(database)/documents/members/$(emailKey(request.auth.token.email))).data.status == 'ACTIVE';
+    }
+
+    function isValidCurrency(code) {
+      return code is string &&
+             code.size() == 3 &&
+             code in ['USD', 'INR', 'EUR', 'GBP', 'CAD', 'AUD'];
+    }
+
+    function isValidBillingMonth(month) {
+      return month is string &&
+             month.size() == 7 &&
+             month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPaymentConfig(data) {
+      return data.keys().hasAll([
+               'organizationName', 'accountHolderName', 'bankName', 'accountNumber',
+               'currencyCode', 'defaultMonthlyAmountCents', 'dueDayOfMonth',
+               'updatedByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'organizationName', 'accountHolderName', 'bankName', 'accountNumber',
+               'routingCode', 'upiId', 'paymentInstructions', 'currencyCode',
+               'defaultMonthlyAmountCents', 'dueDayOfMonth', 'updatedByUid',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.organizationName is string && data.organizationName.size() >= 1 && data.organizationName.size() <= 100 &&
+             data.accountHolderName is string && data.accountHolderName.size() >= 1 && data.accountHolderName.size() <= 100 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100 &&
+             data.accountNumber is string && data.accountNumber.size() >= 2 && data.accountNumber.size() <= 64 &&
+             (!('routingCode' in data) || data.routingCode == null || (data.routingCode is string && data.routingCode.size() <= 40)) &&
+             (!('upiId' in data) || data.upiId == null || (data.upiId is string && data.upiId.size() <= 100)) &&
+             (!('paymentInstructions' in data) || data.paymentInstructions == null || (data.paymentInstructions is string && data.paymentInstructions.size() <= 400)) &&
+             isValidCurrency(data.currencyCode) &&
+             data.defaultMonthlyAmountCents is int && data.defaultMonthlyAmountCents >= 100 && data.defaultMonthlyAmountCents <= 100000000 &&
+             data.dueDayOfMonth is int && data.dueDayOfMonth >= 1 && data.dueDayOfMonth <= 28 &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+               'fullName', 'email', 'monthlyAmountCents', 'status',
+               'createdByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'fullName', 'email', 'phone', 'planLabel', 'monthlyAmountCents',
+               'status', 'notes', 'linkedUid', 'createdByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 100 &&
+             data.email == data.email.lower() &&
+             (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('planLabel' in data) || data.planLabel == null || (data.planLabel is string && data.planLabel.size() <= 60)) &&
+             data.monthlyAmountCents is int && data.monthlyAmountCents >= 100 && data.monthlyAmountCents <= 100000000 &&
+             data.status is string && data.status in ['ACTIVE', 'PAUSED'] &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('linkedUid' in data) || data.linkedUid == null || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll([
+               'memberId', 'memberName', 'memberEmail', 'billingMonth',
+               'amountCents', 'currencyCode', 'status', 'paymentMethod',
+               'submittedByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'memberId', 'memberName', 'memberEmail', 'billingMonth',
+               'amountCents', 'currencyCode', 'status', 'paymentMethod',
+               'transactionRef', 'note', 'submittedByUid', 'verifiedByUid',
+               'paidAt', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.memberId) &&
+             data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 100 &&
+             data.memberEmail is string && data.memberEmail.size() >= 5 && data.memberEmail.size() <= 100 &&
+             data.memberEmail == data.memberEmail.lower() &&
+             data.memberId == emailKey(data.memberEmail) &&
+             isValidBillingMonth(data.billingMonth) &&
+             data.amountCents is int && data.amountCents >= 100 && data.amountCents <= 100000000 &&
+             isValidCurrency(data.currencyCode) &&
+             data.status is string && data.status in ['PAID', 'PENDING_VERIFICATION', 'UNPAID'] &&
+             data.paymentMethod is string && data.paymentMethod in ['BANK_TRANSFER', 'UPI', 'CASH', 'CARD', 'OTHER'] &&
+             (!('transactionRef' in data) || data.transactionRef == null || (data.transactionRef is string && data.transactionRef.size() <= 120)) &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             data.submittedByUid is string && data.submittedByUid.size() >= 1 && data.submittedByUid.size() <= 128 &&
+             (!('verifiedByUid' in data) || data.verifiedByUid == null || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128)) &&
+             (!('paidAt' in data) || data.paidAt == null || isValidTimestamp(data.paidAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Admins Registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) &&
+                    (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isBootstrappedAdmin() &&
+                       isValidId(adminUid) &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().uid == adminUid;
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // 2. Singleton Payment Account Configuration (/app_config/main)
+    match /app_config/{configId} {
+      allow get: if isSignedIn() &&
+                    configId == 'main' &&
+                    (isAdmin() || isActiveRegisteredMember());
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       configId == 'main' &&
+                       isValidPaymentConfig(incoming()) &&
+                       isAdmin();
+      allow update: if isSignedIn() &&
+                       configId == 'main' &&
+                       isValidPaymentConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'organizationName', 'accountHolderName', 'bankName', 'accountNumber',
+                         'routingCode', 'upiId', 'paymentInstructions', 'currencyCode',
+                         'defaultMonthlyAmountCents', 'dueDayOfMonth', 'updatedByUid', 'updatedAt'
+                       ]) &&
+                       isAdmin();
+      allow delete: if false;
+    }
+
+    // 3. Registered Members (/members/{memberId})
+    match /members/{memberId} {
+      allow get: if isSignedIn() &&
+                    isValidId(memberId) &&
+                    (
+                      isAdmin() ||
+                      (hasVerifiedEmail() && memberId == emailKey(request.auth.token.email))
+                    );
+
+      allow list: if isAdmin() ||
+                     (hasVerifiedEmail() && resource.data.email == normalizedEmail());
+
+      allow create: if isSignedIn() &&
+                       isValidId(memberId) &&
+                       isValidMember(incoming()) &&
+                       memberId == emailKey(incoming().email) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(memberId) &&
+                       isValidMember(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Admin edits member profile, fee, or status
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'fullName', 'phone', 'planLabel', 'monthlyAmountCents',
+                             'status', 'notes', 'updatedAt'
+                           ])
+                         ) ||
+                         // Tier 2: Registered member links their Firebase UID on first login
+                         (
+                           hasVerifiedEmail() &&
+                           memberId == emailKey(request.auth.token.email) &&
+                           existing().status == 'ACTIVE' &&
+                           incoming().linkedUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(memberId) && isAdmin();
+    }
+
+    // 4. Monthly Payments (/payments/{paymentId})
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() &&
+                    isValidId(paymentId) &&
+                    (
+                      isAdmin() ||
+                      (hasVerifiedEmail() && resource.data.memberEmail == normalizedEmail())
+                    );
+
+      allow list: if isAdmin() ||
+                     (hasVerifiedEmail() && resource.data.memberEmail == normalizedEmail());
+
+      allow create: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       isValidPaymentRecord(incoming()) &&
+                       incoming().submittedByUid == request.auth.uid &&
+                       paymentId == (incoming().memberId + '_' + incoming().billingMonth.replace('-', '_')) &&
+                       exists(/databases/$(database)/documents/members/$(incoming().memberId)) &&
+                       (
+                         // Tier 1: Admin records or marks a member's monthly payment
+                         isAdmin() ||
+                         // Tier 2: Active registered member submits payment confirmation (never self-approves PAID)
+                         (
+                           hasVerifiedEmail() &&
+                           incoming().memberEmail == normalizedEmail() &&
+                           incoming().memberId == emailKey(request.auth.token.email) &&
+                           incoming().status == 'PENDING_VERIFICATION' &&
+                           (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == null) &&
+                           get(/databases/$(database)/documents/members/$(incoming().memberId)).data.status == 'ACTIVE'
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       isValidPaymentRecord(incoming()) &&
+                       incoming().memberId == existing().memberId &&
+                       incoming().memberEmail == existing().memberEmail &&
+                       incoming().billingMonth == existing().billingMonth &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Admin verifies, rejects, or adjusts payment status/details (includes terminal state override)
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'memberName', 'amountCents', 'currencyCode', 'status',
+                             'paymentMethod', 'transactionRef', 'note',
+                             'verifiedByUid', 'paidAt', 'updatedAt'
+                           ])
+                         ) ||
+                         // Tier 2: Member updates their own non-terminal payment confirmation
+                         (
+                           hasVerifiedEmail() &&
+                           existing().memberEmail == normalizedEmail() &&
+                           existing().memberId == emailKey(request.auth.token.email) &&
+                           existing().status != 'PAID' &&
+                           incoming().status == 'PENDING_VERIFICATION' &&
+                           incoming().submittedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'paymentMethod', 'transactionRef', 'note',
+                             'submittedByUid', 'updatedAt'
+                           ]) &&
+                           get(/databases/$(database)/documents/members/$(existing().memberId)).data.status == 'ACTIVE'
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(paymentId) && isAdmin();
+    }
+  }
+}

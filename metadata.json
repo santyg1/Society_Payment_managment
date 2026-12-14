@@ -1,0 +1,6 @@
+{
+  "name": "DuesLedger",
+  "description": "Members-only monthly payment collection and real-time financial reporting app with dedicated admin controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
